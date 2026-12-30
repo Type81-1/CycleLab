@@ -1,0 +1,42 @@
+<!DOCTYPE html><html lang="zh-CN"><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>两轮车自主平衡与运动控制 · 实验对比</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eef3f6;color:#19364c;font:15px/1.75 "Microsoft YaHei",sans-serif}main{max-width:1100px;margin:auto;background:white;padding:4% 5%}h1{font-size:clamp(23px,4vw,36px);line-height:1.4;margin:14px 0}p{margin:8px 0 14px}h2{border-top:2px solid #2b5b76;padding-top:16px;margin:36px 0 12px}h3{font-size:16px;margin:24px 0 6px}.eyebrow{color:#12776e;font-weight:bold;letter-spacing:1px}.sub,small{color:#567081}b{color:#075e6b}a{color:#145e9c;text-underline-offset:4px}nav{display:flex;gap:22px;flex-wrap:wrap;margin:20px 0}img{width:100%;height:auto;display:block}figure{margin:24px 0 12px}figcaption{font-size:13px;color:#49637a;margin:8px 0 16px}table{border-collapse:collapse;font-size:13px;width:100%;font-variant-numeric:tabular-nums}td,th{padding:6px 10px;text-align:right;border-bottom:1px solid #dae5eb;white-space:nowrap}th{background:#173952;color:white}td:first-child,th:first-child{text-align:left}tr:nth-child(even){background:#f0f6fa}section{overflow:auto}.panel{background:#f0f5f8;padding:18px 20px;border-radius:7px}label{display:inline-block;margin:0 18px 10px 0}select{display:block;margin:4px 0;padding:6px;border:1px solid #b7c9d4;background:white;color:#123551;border-radius:4px;font:inherit}#plot{width:100%;background:white}#meta{margin:5px 0 10px}code{font-size:13px}summary{cursor:pointer;color:#16645c;font-weight:bold}details{margin:20px 0}li{margin-bottom:7px}
+@media print{body,main{background:white;margin:0;padding:0}body{font-size:11pt}.panel,nav,#exp,details{display:none}h2{break-after:avoid}figure,table,tr{break-inside:avoid}th{color:#173952;background:#e5eef4}img{max-height:16cm;object-fit:contain}a{color:#134764;text-decoration:none}}
+</style><main>
+<div class="eyebrow">机器人操作系统与仿真应用创新实践　 /　 课题 02</div>
+<h1>两轮车运动控制对比实验</h1>
+<div class="sub">Gazebo 11 · ROS 2 Humble　｜　19 个工况 × 4 次重复 × 2 套控制器　｜　100 Hz 记录</div>
+<nav><a href="#results">主要结果</a><a href="#exp">逐对查看</a><a href="#plots">报告插图</a><a href="#method">评价口径</a></nav>
+<div id="results">@@REPORT@@</div>
+<h2 id="exp">逐对查看 76 组匹配试验</h2>
+<div class="panel">
+<label>场景与工况<select id="pick"></select></label>
+<label>重复序号<select id="rep"></select></label>
+<label>观察量<select id="metric"></select></label>
+<div id="meta"></div><svg id="plot" viewBox="0 0 900 320" role="img" aria-label="选定工况的传统控制与 PPO 响应"></svg>
+<small>蓝色实线为传统控制，橙色虚线为 PPO。交互曲线以 20 Hz 显示，所有统计使用 100 Hz 完整记录。</small>
+<section id="detail"></section></div>
+<h2 id="plots">报告插图</h2>@@FIGS@@
+<h2 id="method">试验方法与评价口径</h2>@@METHOD@@
+</main>
+<script>
+const data=@@DATA@@, $=id=>document.getElementById(id);
+const kinds=Object.keys(data),pick=$('pick'),rep=$('rep'),metric=$('metric');
+function opts(el,l){el.replaceChildren(...l.map((s,i)=>new Option(s,i)))}
+opts(pick,kinds);opts(rep,['1 ／ 种子 17','2 ／ 种子 41','3 ／ 种子 73','4 ／ 种子 97']);
+function refresh(){let d=data[kinds[+pick.value]][+rep.value];opts(metric,d.names);draw()}
+function draw(){
+const d=data[kinds[+pick.value]][+rep.value],i=+metric.value;
+$('meta').textContent=d.meta;
+const lines=d.lines.map(x=>x[i]),all=lines.flat(),lo=Math.min(...all),hi=Math.max(...all),pad=Math.max(.0001,(hi-lo)*.1),min=lo-pad,max=hi+pad;
+const x=t=>75+t*795/d.T,y=v=>265-225*(v-min)/(max-min),txt=(a,b,str,anchor='middle')=>'<text x="'+a+'" y="'+b+'" text-anchor="'+anchor+'" font-size="13" fill="#375570">'+str+'</text>';
+let svg=txt(75,24,d.names[i],'start')+txt(470,309,'仿真时间 (s)');
+if(d.push)svg+='<rect x="'+x(5)+'" y="40" width="'+(x(5.15)-x(5))+'" height="225" fill="#f6dda4"/>';
+for(let n=0;n<=5;n++){
+let v=min+n*(max-min)/5,b=y(v);
+svg+=txt(65,b+5,Number(v.toPrecision(4)),'end')+'<path d="M75 '+b+'H870" stroke="#dae5eb"/>'+txt(x(d.T*n/5),286,(d.T*n/5).toFixed(1))}
+lines.forEach((line,j)=>{svg+='<polyline fill="none" stroke="'+['#145EA0','#C84F22'][j]+'" stroke-width="2.3" stroke-dasharray="'+(j?'7 4':'none')+'" points="'+line.map((v,k)=>x(k*.05).toFixed(2)+','+y(v).toFixed(2)).join(' ')+'"/>'});
+$('plot').innerHTML=svg;$('detail').innerHTML=d.table}
+pick.onchange=refresh;rep.onchange=draw;metric.onchange=draw;pick.value=kinds.findIndex(k=>k.includes('4 m/s')&&k.includes('20 N'));refresh();
+</script></html>

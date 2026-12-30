@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+mkdir -p terrain
+./rough mixed
+./rough shift
+./rough empty
+./rough mixed off
+python terrain_report.py

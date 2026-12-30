@@ -1,0 +1,8 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+for course in circle s eight right; do ./ppo_curve "$course"; done
+./ppo_curve circle batch _zero zero
+cd ppo_turn
+python report.py
+python learning.py

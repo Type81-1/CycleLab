@@ -1,0 +1,17 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+export OPENBLAS_NUM_THREADS=1
+dir=$(mktemp -d "$PWD/ppo/retrain.XXXXXX")
+echo "New training directory: $dir"
+mkdir -p "$dir/logs" "$dir/long/logs"
+cp ppo/{train,select_policy}.py "$dir/"
+cp ppo/long/{train,select_policy}.py "$dir/long/"
+cd "$dir"
+python train.py | tee logs/train.log
+python select_policy.py
+cp motor.txt long/
+cd long
+python train.py | tee logs/train.log
+python select_policy.py
+echo "New policy: $dir/long/policy.txt"

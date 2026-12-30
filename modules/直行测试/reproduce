@@ -1,0 +1,9 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+./trial straight 4 0 30
+./trial push 4 15 20
+./trial ablation 4 15 10 2
+./trial slow 3 -15 20 1 25
+./trial fast 5 20 20 1 33
+python report.py

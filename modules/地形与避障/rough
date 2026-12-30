@@ -1,0 +1,11 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+export BIKE_TERRAIN=${1:-mixed} BIKE_WORLD=terrain_world.py
+unset BIKE_PATH BIKE_NO_AVOID
+case "$BIKE_TERRAIN" in mixed|shift|empty) ;; *) exit 2;; esac
+case "$2" in
+gui) export TURN_MODE="$BIKE_TERRAIN" TURN_DURATION=32; exec ./ride "$3";;
+off) export BIKE_NO_AVOID=1; exec ./trial crash 4 0 9;;
+*) exec ./trial "$BIKE_TERRAIN" 4 0 32;;
+esac

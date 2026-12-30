@@ -1,0 +1,57 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>三车纵队 · 弯道与集体避障回放</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{background:#eef3f7;font:16px/1.6 "Microsoft YaHei",sans-serif;color:#17344b;margin:4% auto;max-width:960px;padding:0 16px}
+section{background:white;padding:3%;border-radius:18px;box-shadow:0 6px 34px #24445912}h1{font-size:28px;margin:4px 0 16px}
+b{color:#00766e}select,button{font:inherit;background:#e7eff6;border:0;color:#183749;padding:6px 12px;border-radius:7px;cursor:pointer}
+button{background:#14615e;color:white}canvas{width:100%;border-radius:10px;margin:18px 0 0}
+input{width:100%;accent-color:#08756d}div{display:flex;gap:12px;align-items:center;flex-wrap:wrap}small{color:#456379}
+table{width:100%;text-align:right;font-variant-numeric:tabular-nums}td,th{padding:5px;border-bottom:1px solid #edf1f5}th:first-child,td:first-child{text-align:left}
+</style><section><b>课题 02　 /　 Gazebo 物理仿真回放</b><h1>三车纵队 · 弯道与集体避障</h1>
+<div><select id="mode"></select><button id="go">暂停</button><select id="speed"><option>1</option><option>0.5</option><option>2</option></select>倍速</div>
+<canvas id="road" width="1600" height="820"></canvas>
+<input id="seek" type="range" step="1" min="0" max="720" value="0">
+<div><b id="clock"></b><span id="stage"></span><span id="gap"></span></div>
+<table><thead><tr><th>车辆</th><th>速度 m/s</th><th>横滚 °</th><th>横向误差 cm</th></tr></thead><tbody id="info"></tbody></table>
+<p><small>上方为全程路线，下方随领车转向。灰色虚线是原始中心线，彩色线为各车最近 2.5 秒的实测轨迹。红色圆柱为路障，外圈亮起表示领车已经探测到。相邻车辆目标弧长间隔为 3 m。切换方案保留当前时间。</small></p></section>
+<script>
+const all=DATASET, $=s=>document.getElementById(s),ctx=$('road').getContext('2d'),names=['领车','跟车 1','跟车 2'],colors=['#ffab4f','#67bcff','#50dfac'];
+for(let k of Object.keys(all))$('mode').add(new Option(k,k));$('mode').selectedIndex=0;
+let time=0,playing=true,prev=performance.now();
+function draw(){
+let i=Math.round(time*20),r=all[$('mode').value],tracks=r.cars,p=tracks.map(a=>a[i]),c=ctx;
+const [x0,y0,h0]=p[0],C=Math.cos(h0),S=Math.sin(h0),xy=(x,y)=>[740+78*((x-x0)*C+(y-y0)*S),515-78*((y-y0)*C-(x-x0)*S)];
+c.fillStyle='#10283b';c.fillRect(0,0,1600,820);
+function path(points,col,w){c.strokeStyle=col;c.lineWidth=w;c.beginPath();points.forEach(([x,y],k)=>k?c.lineTo(x,y):c.moveTo(x,y));c.stroke()}
+function dot(x,y,r,col){c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fillStyle=col;c.fill()}
+function line(x,y,u,v,col,w){path([[x,y],[u,v]],col,w)}
+const points=r.path.slice(0,625),xs=points.map(q=>q[0]),ys=points.map(q=>q[1]),lo=Math.min(...xs),hi=Math.max(...xs),top=Math.max(...ys),low=Math.min(...ys),scale=Math.min(1460/(hi-lo),145/(top-low)),M=(x,y)=>[800+scale*(x-(hi+lo)/2),105-scale*(y-(top+low)/2)];
+c.fillStyle='#1c3b52';c.fillRect(0,0,1600,210);
+path(points.map(a=>M(...a)),'#86a9c1',4);
+r.obs.forEach(([x,y])=>dot(...M(x,y),9,'#ff6d62'));
+p.forEach(([x,y],j)=>dot(...M(x,y),10,colors[j]));
+c.save();c.beginPath();c.rect(0,210,1600,610);c.clip();
+let center=p[0][8]/5;
+const sub=r.path.slice(Math.max(0,Math.floor(center)-70),Math.ceil(center)+80).map(a=>xy(...a));
+path(sub,'#1c364b',410);c.setLineDash([16,12]);path(sub,'#90a8b8',3);c.setLineDash([]);
+r.obs.forEach(([x,y],k)=>{let [u,v]=xy(x,y);if(p[0][7]>k)dot(u,v,50,'#ffd8a1');dot(u,v,43,'#c44740');dot(u,v,32,'#ff7768');c.fillStyle='white';c.font='bold 28px sans-serif';c.fillText(k+1,u-8,v+10)});
+let gap=Infinity,html='';
+p.forEach(([x,y,h,v,r,s,ey],j)=>{
+let col=colors[j],[u,w]=xy(x,y);
+path(tracks[j].slice(Math.max(0,i-50),i+1).map(a=>xy(...a)),col+'99',5);
+c.save();c.translate(u,w);c.rotate(h0-h);c.scale(.74,.74);
+line(-55,0,55,0,col,12);line(47,-31,47,31,col,7);
+for(let a of [-53,53]){line(a-30,0,a+30,0,'#07131f',20);line(a-27,0,a+27,0,'#b0c7d7',6)}
+c.fillStyle=col;c.fillRect(-30,-11,46,22);c.restore();
+c.fillStyle=col;c.font='bold 26px sans-serif';c.fillText(names[j],u-42,w-48);
+html+='<tr><td>'+names[j]+'</td><td>'+v.toFixed(2)+'</td><td>'+(r*180/Math.PI).toFixed(2)+'</td><td>'+(100*ey).toFixed(2)+'</td></tr>'
+});
+c.restore();$('info').innerHTML=html;$('seek').value=i;$('clock').textContent=(i/20).toFixed(2)+' / 36 s';
+$('stage').textContent=r.obs.length?'已发现路障 '+p[0][7]+' / '+r.obs.length:'无障碍弯道';
+$('gap').textContent='前后两段弧长间隔  '+(p[0][5]-p[1][5]).toFixed(3)+' m　/　'+(p[1][5]-p[2][5]).toFixed(3)+' m';
+$('go').textContent=playing?'暂停':time>=36?'重播':'播放'}
+$('go').onclick=()=>{if(time>=36)time=0;playing=!playing;draw()};
+$('seek').oninput=()=>{playing=false;time=+$('seek').value/20;draw()};
+$('mode').onchange=draw;
+function frame(now){if(playing){time=Math.min(36,time+(now-prev)*$('speed').value/1000);if(time>=36)playing=false;draw()}prev=now;requestAnimationFrame(frame)}requestAnimationFrame(frame)
+</script></html>

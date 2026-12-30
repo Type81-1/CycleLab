@@ -1,0 +1,10 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+./ppo_run straight 0 30
+./ppo_run longtest 15 20
+./ppo_run reverse -15 20
+./ppo_run initial 15 20 999 long/start
+./ppo_run cutoff 15 10 5
+cd ppo
+python report_ppo.py

@@ -1,0 +1,52 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+mkdir -p results
+exec 9>results/bike.lock
+flock -n 9 || { echo 'Bike experiment already running'; exit 3; }
+export BIKE_SETTINGS=$PWD/results/demo OPENBLAS_NUM_THREADS=1
+seconds=30
+if [[ -n "$BIKE_TERRAIN" ]]; then
+  seconds=32
+  python gains.py 4 0 "$seconds" 32 1.2 .2 1 > "$BIKE_SETTINGS"
+  python terrain_world.py --gui > results/demo.world
+elif [[ -n "$BIKE_PATH" ]]; then
+  seconds=$TURN_DURATION
+  python gains.py 4 0 "$seconds" 32 1.2 .2 1 > "$BIKE_SETTINGS"
+  python curve_world.py "$TURN_MODE" > results/demo.world
+else
+  python gains.py 4 15 30 32 1.2 .2 1 > "$BIKE_SETTINGS"
+  python track.py --gui > results/demo.world
+fi
+gzserver -u --iters "$((seconds*1000+1))" --seed 17 -s libgazebo_ros_init.so -s libgazebo_ros_factory.so "$PWD/results/demo.world" >results/gui-server.log 2>&1 &
+pid=$!
+cleanup(){
+  if [[ -n "$gui" ]]; then kill -TERM "$gui" 2>/dev/null || true; fi
+  kill -INT "$pid" 2>/dev/null || true
+  wait "$pid" || true
+}
+trap cleanup EXIT
+for i in {1..100}; do
+  kill -0 "$pid"
+  if grep -q rear_axle results/gui-server.log; then break; fi
+  sleep .2
+done
+gzclient --verbose > results/gui-client.log 2>&1 &
+gui=$!
+for i in {1..100}; do
+  kill -0 "$gui"
+  if xwininfo -root -tree | grep ' "Gazebo":' | grep -E '[0-9]{3,}x[0-9]{3,}' >/dev/null; then break; fi
+  sleep .2
+done
+sleep 3
+echo "4 m/s  |  ${TURN_MODE:-straight + lateral push}  |  $seconds s demo"
+gz world -w course -p 0
+if [[ "$1" == verify ]]; then
+  for i in {1..360}; do
+    kill -0 "$gui"
+    if [[ -s results/demo.csv ]] && awk -F, -v stop="$seconds" 'END{exit !($1>=stop)}' results/demo.csv; then tail -1 results/demo.csv; exit 0; fi
+    sleep .25
+  done
+  exit 1
+fi
+wait "$gui" || true

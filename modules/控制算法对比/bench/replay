@@ -1,0 +1,16 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+if [[ "$1" == "--fresh" ]]; then
+    work=$(mktemp -d "$PWD/retest.XXXXXXXX")
+    ln -s "$PWD"/{src,install,ppo,ppo_turn,ppo_road,env.sh,gains.py,track.py,requirements.lock} "$work/"
+    mkdir "$work/bench"
+    cp bench/{*.py,*.txt,*.html,replay} "$work/bench/"
+    cd "$work"
+fi
+mkdir -p bench/raw
+python bench/run.py | tee bench/replay.log
+python bench/score.py
+python bench/figures.py
+python bench/publish.py
+echo "$PWD/bench/out"

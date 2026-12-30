@@ -1,0 +1,49 @@
+<!doctype html><html lang="zh"><meta charset="utf-8"><title>三车协同编队回放</title>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+body{background:#eef3f7;font:16px/1.6 "Microsoft YaHei",sans-serif;color:#17344b;margin:4% auto;max-width:960px;padding:0 16px}
+section{background:white;padding:3%;border-radius:18px;box-shadow:0 6px 34px #24445912}h1{font-size:28px;margin:4px 0 16px}
+b{color:#00766e}select,button{font:inherit;background:#e7eff6;border:0;color:#183749;padding:6px 12px;border-radius:7px;cursor:pointer}
+button{background:#14615e;color:white}canvas{width:100%;border-radius:10px;margin:18px 0 0}
+input{width:100%;accent-color:#08756d}div{display:flex;gap:12px;align-items:center;flex-wrap:wrap}small{color:#456379}
+table{width:100%;text-align:right;font-variant-numeric:tabular-nums}td,th{padding:5px;border-bottom:1px solid #edf1f5}th:first-child,td:first-child{text-align:left}
+</style><section><b>课题 02　 /　 Gazebo 物理仿真回放</b><h1>三车协同编队</h1>
+<div><select id="mode"></select><button id="go">暂停</button><select id="speed"><option>1</option><option>0.5</option><option>2</option></select>倍速</div>
+<canvas id="road" width="1600" height="820"></canvas>
+<input id="seek" type="range" step="1" min="0" max="720" value="0">
+<div><b id="clock"></b><span id="stage"></span><span id="gap"></span></div>
+<table><thead><tr><th>车辆</th><th>速度 m/s</th><th>横滚 °</th><th>车位误差 cm</th></tr></thead><tbody id="info"></tbody></table>
+<p><small>俯视图随领车移动，网格间距 1 m。虚线框为目标车位，细线为最近 1.5 s 的轨迹。第 14 秒向左跟车施加 0.15 s 侧推。拖动进度条可逐帧查看，切换方案保留当前时间。</small></p></section>
+<script>
+const all=DATASET, $=s=>document.getElementById(s),ctx=$('road').getContext('2d'),names=['领车','左跟车','右跟车'],colors=['#ffab4f','#67bcff','#50dfac'];
+for(let k of Object.keys(all))$('mode').add(new Option(k,k));$('mode').selectedIndex=2;
+let time=0,playing=true,prev=performance.now();
+function draw(){
+let i=Math.round(time*20),tracks=all[$('mode').value],p=tracks.map(a=>a[i]),X=x=>1200+105*(x-p[0][0]),Y=y=>410-105*y,c=ctx;
+c.fillStyle='#12283a';c.fillRect(0,0,1600,820);
+function line(x,y,u,v,col,w=2){c.strokeStyle=col;c.lineWidth=w;c.beginPath();c.moveTo(x,y);c.lineTo(u,v);c.stroke()}
+for(let x=Math.floor(p[0][0])-12;x<p[0][0]+4;x++)line(X(x),0,X(x),820,'#203e52');
+for(let j=-3;j<=3;j++)line(0,Y(j),1600,Y(j),'#203e52');
+for(let j of [-3.2,3.2])line(0,Y(j),1600,Y(j),'#577080',4);
+let gap=Infinity,html='';
+p.forEach(([x,y,h,v,r,dx,dy,ex,ey,F],j)=>{
+for(let k=0;k<j;k++)gap=Math.min(gap,Math.hypot(x-p[k][0],y-p[k][1]));
+let col=colors[j],path=tracks[j];
+for(let k=Math.max(1,i-29);k<=i;k++)line(X(path[k-1][0]),Y(path[k-1][1]),X(path[k][0]),Y(path[k][1]),col+'88',4);
+if(j){c.setLineDash([9,7]);c.strokeStyle='#e1efff';c.lineWidth=2;c.strokeRect(X(p[0][0]+dx)-89,Y(p[0][1]+dy)-40,178,80);c.setLineDash([])}
+c.save();c.translate(X(x),Y(y));c.rotate(-h);
+line(-55,0,55,0,col,12);line(47,-31,47,31,col,7);
+for(let a of [-53,53]){line(a-30,0,a+30,0,'#07131f',20);line(a-27,0,a+27,0,'#b0c7d7',6)}
+c.fillStyle=col;c.fillRect(-30,-11,46,22);c.restore();
+c.fillStyle=col;c.font='bold 26px sans-serif';c.fillText(names[j]+(F?'  '+F+' N':''),X(x)-42,Y(y)-54);
+html+='<tr><td>'+names[j]+'</td><td>'+v.toFixed(2)+'</td><td>'+(r*180/Math.PI).toFixed(2)+'</td><td>'+(j?(100*Math.hypot(ex,ey)).toFixed(2):'—')+'</td></tr>'
+});
+$('info').innerHTML=html;$('seek').value=i;$('clock').textContent=(i/20).toFixed(2)+' / 36 s';
+$('stage').textContent=time<5?'纵队纠偏':time<13?'展开三角队形':time<14?'保持三角队形':time<14.15?'侧推左跟车':time<20?'受扰恢复':time<29?'收回纵队':'纵队保持';
+$('gap').textContent='最近两车中心距 '+gap.toFixed(2)+' m';
+$('go').textContent=playing?'暂停':time>=36?'重播':'播放'}
+$('go').onclick=()=>{if(time>=36)time=0;playing=!playing;draw()};
+$('seek').oninput=()=>{playing=false;time=+$('seek').value/20;draw()};
+$('mode').onchange=draw;
+function frame(now){if(playing){time=Math.min(36,time+(now-prev)*$('speed').value/1000);if(time>=36)playing=false;draw()}prev=now;requestAnimationFrame(frame)}requestAnimationFrame(frame)
+</script></html>

@@ -1,0 +1,14 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+export OPENBLAS_NUM_THREADS=1
+cd ppo_turn
+dest=$(mktemp -d "$PWD/run.XXXXXX")
+echo "Training in $dest"
+cp train.py refine.py geometry.py straight.txt "$dest/"
+cd "$dest"
+python train.py v5
+cmp v5/weights.txt ../v5/weights.txt || { echo "Weights differ: regenerate Gazebo calibration rollouts before refinement"; exit 1; }
+cp ../v5/*.csv v5/
+python refine.py v6
+echo "New weights at $dest/v6/weights.txt"

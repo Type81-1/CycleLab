@@ -1,0 +1,2 @@
+const src=require('fs').readFileSync('triangle/report/三角编队回放.html','utf8').split('<script>')[1].split('</script>')[0],els={},ctx0=new Proxy({},{get:(o,k)=>(...args)=>{if(args.some(Number.isNaN))throw Error(k)}}),document={getElementById:k=>els[k]??={getContext:()=>ctx0,add(){}}},Option=function(){},requestAnimationFrame=()=>{};
+eval(src+";for(let key of Object.keys(all)){ $('mode').value=key;for(let i=0;i<=720;i++){time=i/20;draw();if(/NaN/.test($('info').innerHTML))throw Error(key)}}")

@@ -1,0 +1,7 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+cd ppo_road
+dest=$(mktemp -d "$PWD/training.XXXXXX")
+echo "$dest"
+OPENBLAS_NUM_THREADS=1 python train.py "$dest"

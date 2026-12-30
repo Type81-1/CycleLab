@@ -1,0 +1,82 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+mkdir -p results
+[[ ${1:-test} =~ ^[a-zA-Z0-9_-]+$ ]] || exit 2
+exec 9>results/bike.lock
+flock -n 9 || exit 3
+export OPENBLAS_NUM_THREADS=1
+case "$1" in
+ circle) seconds=21;;
+ right) seconds=24;;
+ s) seconds=24;;
+ eight) seconds=35;;
+ *) exit 2;;
+esac
+export GAZEBO_PLUGIN_PATH="$PWD/install/ppo_corner/lib:$GAZEBO_PLUGIN_PATH"
+export GAZEBO_MASTER_URI=http://127.0.0.1:11663 ROS_DOMAIN_ID=63
+mkdir -p ppo_turn/logs
+export PPO_CONFIG="$PWD/ppo_turn/logs/$1${3:-}"
+export BIKE_PATH="$PPO_CONFIG.path"
+python ppo_turn/geometry.py "$1" "$BIKE_PATH" "ppo_turn/${4:-weights}.txt"
+{
+ echo "4 0 999"
+ cat ppo_turn/straight.txt
+} > "$PPO_CONFIG"
+mode=""
+if [[ "$2" == gui || "$2" == verify ]]; then mode=--gui; fi
+if [[ -n "$mode" ]]; then
+ python ppo_turn/paint.py "$1"
+else
+ python track.py
+fi | sed 's/libcourse_drive.so/libppo_corner_drive.so/' > "$PPO_CONFIG.world"
+: > "$PPO_CONFIG.csv"
+if [[ -n "$mode" ]]; then
+gzserver -u --iters "$((seconds*1000+1))" --seed 17 -s libgazebo_ros_init.so -s libgazebo_ros_factory.so "$PPO_CONFIG.world" >ppo_turn/logs/gui-server.log 2>&1 &
+pid=$!
+cleanup(){
+  if [[ -n "$gui" ]]; then kill -TERM "$gui" 2>/dev/null || true; fi
+  kill -INT "$pid" 2>/dev/null || true
+  wait "$pid" || true
+}
+trap cleanup EXIT
+for i in {1..100}; do
+  kill -0 "$pid"
+  if grep -q rear_axle ppo_turn/logs/gui-server.log; then break; fi
+  sleep .2
+done
+gzclient --verbose > ppo_turn/logs/gui-client.log 2>&1 &
+gui=$!
+for i in {1..100}; do
+  kill -0 "$gui"
+  if xwininfo -root -tree | grep ' "Gazebo":' | grep -E '[0-9]{3,}x[0-9]{3,}' >/dev/null; then break; fi
+  sleep .2
+done
+sleep 3
+echo "PPO | 4 m/s | trajectory $1  |  $seconds s demo"
+gz world -w course -p 0
+if [[ "$2" == verify ]]; then
+  for i in {1..360}; do
+    kill -0 "$gui"
+    if [[ -s "$PPO_CONFIG.csv" ]] && awk -F, -v stop="$seconds" 'END{exit !($1>=stop)}' "$PPO_CONFIG.csv"; then tail -1 "$PPO_CONFIG.csv"; exit 0; fi
+    sleep .25
+  done
+  exit 1
+fi
+wait "$gui" || true
+
+exit 0
+fi
+: > "$PPO_CONFIG.csv"
+gzserver --seed 17 --iters "$((seconds*1000+1))" -s libgazebo_ros_init.so -s libgazebo_ros_factory.so "$PPO_CONFIG.world" > "$PPO_CONFIG.log" 2>&1 &
+pid=$!
+trap 'kill -INT "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+for i in {1..600}; do
+  kill -0 "$pid" || exit 1
+  if [[ -s "$PPO_CONFIG.csv" ]] && [[ $(tail -1 "$PPO_CONFIG.csv" | cut -d, -f1) == "$seconds" ]]; then
+    tail -1 "$PPO_CONFIG.csv"
+    exit 0
+  fi
+  sleep .1
+done
+exit 1

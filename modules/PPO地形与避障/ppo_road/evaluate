@@ -1,0 +1,6 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+for scene in mixed shift empty crash no_grade extra; do ./ppo_hills "$scene"; done
+cd ppo_road
+python report.py

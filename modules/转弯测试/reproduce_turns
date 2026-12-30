@@ -1,0 +1,5 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+for mode in circle s eight; do ./turn "$mode"; done
+python turn_report.py

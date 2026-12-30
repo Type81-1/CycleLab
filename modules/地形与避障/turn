@@ -1,0 +1,18 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+case "$1" in
+circle) seconds=21;;
+s) seconds=24;;
+eight) seconds=35;;
+*) exit 2;;
+esac
+mkdir -p curves
+export OPENBLAS_NUM_THREADS=1
+export BIKE_PATH="$PWD/curves/$1.path"
+python route.py "$1" "$BIKE_PATH"
+if [[ "$2" == gui ]]; then
+  export TURN_MODE="$1" TURN_DURATION="$seconds"
+  exec ./ride "$3"
+fi
+exec ./trial "$1" 4 0 "$seconds" 1 17

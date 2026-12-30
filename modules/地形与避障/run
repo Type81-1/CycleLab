@@ -1,0 +1,28 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+python src/course_bike/world.py > bike.world
+gzserver --verbose -s libgazebo_ros_init.so -s libgazebo_ros_factory.so "$PWD/bike.world" >server.log 2>&1 &
+server=$!
+cleanup(){
+  if [[ -n "$client" ]]; then kill -TERM "$client" 2>/dev/null || true; fi
+  kill -INT "$server" 2>/dev/null || true
+  wait "$server" || true
+}
+trap cleanup EXIT
+sleep 2
+kill -0 "$server"
+if [[ "$1" != headless ]]; then
+  gzclient --verbose >client.log 2>&1 &
+  client=$!
+fi
+if [[ "$1" == check || "$1" == headless ]]; then
+  python check.py
+  if [[ "$1" == check ]]; then
+    sleep 5
+    kill -0 "$client"
+    xwininfo -root -tree | grep -i " \"Gazebo\"" | sed -n "1p"
+  fi
+else
+  wait "$client"
+fi

@@ -1,0 +1,68 @@
+#!/bin/bash
+set -eo pipefail
+source ~/bicycle_ws/env.sh
+mkdir -p results ppo/logs
+[[ ${1:-test} =~ ^[a-zA-Z0-9_-]+$ ]] || exit 2
+exec 9>results/bike.lock
+flock -n 9 || exit 3
+export OPENBLAS_NUM_THREADS=1
+export GAZEBO_PLUGIN_PATH="$PWD/install/bike_ppo/lib:$GAZEBO_PLUGIN_PATH"
+export PPO_CONFIG="$PWD/ppo/logs/${1:-demo}"
+seconds=${3:-30}
+{
+ echo "4 ${2:-15} ${4:-999}"
+ cat "ppo/${5:-long/policy}.txt"
+} > "$PPO_CONFIG"
+mode=""
+if [[ "$6" == gui || "$6" == verify ]]; then mode=--gui; fi
+python track.py $mode | sed 's/libcourse_drive.so/libppo_drive.so/' > "$PPO_CONFIG.world"
+: > "$PPO_CONFIG.csv"
+if [[ -n "$mode" ]]; then
+gzserver -u --iters "$((seconds*1000+1))" --seed 17 -s libgazebo_ros_init.so -s libgazebo_ros_factory.so "$PPO_CONFIG.world" >ppo/logs/gui-server.log 2>&1 &
+pid=$!
+cleanup(){
+  if [[ -n "$gui" ]]; then kill -TERM "$gui" 2>/dev/null || true; fi
+  kill -INT "$pid" 2>/dev/null || true
+  wait "$pid" || true
+}
+trap cleanup EXIT
+for i in {1..100}; do
+  kill -0 "$pid"
+  if grep -q rear_axle ppo/logs/gui-server.log; then break; fi
+  sleep .2
+done
+gzclient --verbose > ppo/logs/gui-client.log 2>&1 &
+gui=$!
+for i in {1..100}; do
+  kill -0 "$gui"
+  if xwininfo -root -tree | grep ' "Gazebo":' | grep -E '[0-9]{3,}x[0-9]{3,}' >/dev/null; then break; fi
+  sleep .2
+done
+sleep 3
+echo "PPO | 4 m/s | steering and drive  |  $seconds s demo"
+gz world -w course -p 0
+if [[ "$6" == verify ]]; then
+  for i in {1..360}; do
+    kill -0 "$gui"
+    if [[ -s "$PPO_CONFIG.csv" ]] && awk -F, -v stop="$seconds" 'END{exit !($1>=stop)}' "$PPO_CONFIG.csv"; then tail -1 "$PPO_CONFIG.csv"; exit 0; fi
+    sleep .25
+  done
+  exit 1
+fi
+wait "$gui" || true
+
+exit 0
+fi
+: > "$PPO_CONFIG.csv"
+gzserver --seed "${6:-17}" --iters "$((seconds*1000+1))" -s libgazebo_ros_init.so -s libgazebo_ros_factory.so "$PPO_CONFIG.world" > "$PPO_CONFIG.log" 2>&1 &
+pid=$!
+trap 'kill -INT "$pid" 2>/dev/null || true; wait "$pid" || true' EXIT
+for i in {1..600}; do
+  kill -0 "$pid" || exit 1
+  if [[ -s "$PPO_CONFIG.csv" ]] && [[ $(tail -1 "$PPO_CONFIG.csv" | cut -d, -f1) == "$seconds" ]]; then
+    tail -1 "$PPO_CONFIG.csv"
+    exit 0
+  fi
+  sleep .1
+done
+exit 1

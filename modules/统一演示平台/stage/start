@@ -1,0 +1,4 @@
+#!/bin/bash
+set -e
+source ~/bicycle_ws/env.sh
+exec python stage/live.py
